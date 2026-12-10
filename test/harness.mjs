@@ -837,15 +837,41 @@ export function loadBundle(bundlePath, document, options = {}) {
   MutationObserverStub.prototype.disconnect = function disconnect() { this.targets.length = 0; };
   MutationObserverStub.prototype.trigger = function trigger() { this.callback([]); };
 
+  /**
+   * 假 window 上的事件总线：**必须是真的**（不是空函数）。
+   *
+   * 插件有两处依赖它：DOM 桥在布局切换后 `dispatchEvent(new Event("resize"))`
+   * 让官方菜单重测；渲染层监听 `resize` 重新同步「名字区可用内宽」。
+   * 之前这里是空实现 —— 于是「布局切了但宽度没同步」这类 bug 在离线测试里
+   * 根本测不出来（真机上却能看见）。
+   */
+  const windowListeners = new Map();
+  const windowEvents = {
+    addEventListener(type, listener) {
+      if (typeof listener !== "function") return;
+      if (!windowListeners.has(type)) windowListeners.set(type, new Set());
+      windowListeners.get(type).add(listener);
+    },
+    removeEventListener(type, listener) {
+      const set = windowListeners.get(type);
+      if (set) set.delete(listener);
+    },
+    dispatchEvent(event) {
+      const type = event && event.type;
+      const set = windowListeners.get(type);
+      if (set) for (const listener of [...set]) listener(event);
+      return true;
+    },
+  };
   const window = {
     __ModuleLoader__: {
       load(reg) { registration = reg; },
     },
     innerWidth: 1280,
     innerHeight: 800,
-    addEventListener() {},
-    removeEventListener() {},
-    dispatchEvent() {},
+    addEventListener: windowEvents.addEventListener,
+    removeEventListener: windowEvents.removeEventListener,
+    dispatchEvent: windowEvents.dispatchEvent,
     Event: function FakeEvent(type) { this.type = type; },
     MutationObserver: MutationObserverStub,
     setInterval: (fn, ms) => setInterval(fn, ms),

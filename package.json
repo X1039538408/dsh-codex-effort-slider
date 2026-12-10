@@ -1,6 +1,6 @@
 {
   "name": "dsh-codex-effort-slider-plus",
-  "version": "1.11.0",
+  "version": "1.15.0",
   "description": "推理等级主滑轨 + 供应商/模型命名滑轨（独立分支版）/ Reasoning effort slider with named provider and model rails for DeepSeek Harness",
   "license": "MIT",
   "author": "X1039538408",
@@ -42,7 +42,8 @@
   "scripts": {
     "test": "node test/client.test.mjs",
     "test:render": "node test/render.test.mjs",
-    "test:all": "node test/client.test.mjs && node test/render.test.mjs && node test/scroll.test.mjs",
+    "test:all": "node test/client.test.mjs && node test/render.test.mjs && node test/scroll.test.mjs && node test/provider-layout.test.mjs",
+    "test:provider": "node test/provider-layout.test.mjs",
     "preview": "node preview/make-preview.mjs",
     "pack": "powershell -NoProfile -ExecutionPolicy Bypass -File ./pack-dist.ps1"
   },

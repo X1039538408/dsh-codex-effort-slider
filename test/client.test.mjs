@@ -1459,6 +1459,10 @@ section("12d. 模型名跨滑轨上下两层交错");
     "[12d] 堆叠模式的滚动样式纳入快照（可还原）");
   ok(css.includes("18%,transparent") && css.includes("inset 0 0 0 1px"), "[12d] 选中档位高亮加强（底色 + 描边）");
   ok(css.includes("data-overflow='long'"), "[12d] 超长单词仍有兜底换行");
+  /* 交错名字区不再用「整块撑开把菜单顶宽」：min-width 以最小格宽为准。 */
+  ok(css.includes("[data-stagger='1']{min-width:calc(var(--ces-count) * " + internals.STAGGER_CELL_FLOOR + "px)}"),
+    "[12d] 交错名字区 min-width 按最小格宽算（不再用旧的 52px/格）");
+  ok(!css.includes("data-scroll-rail"), "[12d] 已删除「单层+横向滚动」那一态的样式");
   // 纯函数：交错模式不做边界钳制（钳制会压缩同层间距，反而导致重叠）
   const leftOf = internals.staggerLeft;
   eq(leftOf(0, 20), 2.5, "[12d] 首档中心就在自己的刻度上");
@@ -1467,14 +1471,22 @@ section("12d. 模型名跨滑轨上下两层交错");
   eq(leftOf(0, 1), 50, "[12d] 单档居中");
   eq(leftOf(0, 0), 50, "[12d] 空列表居中");
 
-  // 三态自动切换：单层等分 / 交错两层 / 单层横向滚动
-  const rail = internals.scrollRailFor;
-  ok(rail(600, 2) === false, "[12d] 模型少、宽度足 → 单层等分（不滚动）");
-  ok(rail(560, 20) === false, "[12d] 20 模型 560px（格宽 28px）仍走交错两层");
-  ok(rail(340, 20) === true, "[12d] 手机竖屏 20 模型（格宽 17px）→ 单层横向滚动");
-  ok(rail(390, 6) === false, "[12d] 手机 6 模型（格宽 65px）不滚动");
-  ok(rail(0, 20) === false, "[12d] 未量到宽度时不滚动（首帧不能闪）");
-  ok(rail(300, 1) === false, "[12d] 单个模型不滚动");
+  /* 两态：单层等分 / 交错两层。**没有**「单层 + 横向滚动」这一态了 ——
+     它会让面板被名字区顶到官方 max-width，而且一屏只看得到两三个名字、空档又大。 */
+  const rowsOf = internals.staggerRowsFor;
+  ok(rowsOf(600, 2) === 1, "[12d] 模型少、宽度足 → 单层等分");
+  ok(rowsOf(560, 20) === 2, "[12d] 20 模型 560px（格宽 28px）→ 交错两层");
+  ok(rowsOf(390, 6) === 1, "[12d] 6 模型 390px（格宽 65px）→ 单层");
+  ok(rowsOf(216, 5) === 2, "[12d] 手机面板内宽 216px 放 5 个（格宽 43px）→ 交错两层");
+  ok(rowsOf(0, 20) === 1, "[12d] 宽度未知时不切层（等宽度同步）");
+
+  /* 交错名字区的最小排版宽度：一格 36px。可用宽度更大时以可用宽度为准。 */
+  const layoutW = internals.staggerLayoutWidthFor;
+  eq(layoutW(560, 20), 720, "[12d] 交错名字区至少「模型数 × 36px」（560 < 720 → 撑到 720 横向滚动）");
+  eq(layoutW(900, 20), 900, "[12d] 可用宽度够大时用可用宽度（名字之间不留空档）");
+  eq(layoutW(216, 5), 216, "[12d] 5 个模型 216px：216 > 5×36，用 216（不额外撑开）");
+  eq(layoutW(0, 20), 720, "[12d] 宽度未知时按最小格宽撑开（首帧名字不竖排）");
+  eq(internals.STAGGER_CELL_FLOOR, 36, "[12d] 最小格宽 36px（两格 72px 刚好放得下 DeepSeek/Claude）");
 
   // 首末档贴边：不会因 translateX(-50%) 越界被裁
   const place = internals.staggerPlacement;
@@ -1483,6 +1495,152 @@ section("12d. 模型名跨滑轨上下两层交错");
   eq(place(5, 20).edge, null, "[12d] 中间档居中");
   eq(place(5, 20).capRatio, 2, "[12d] 中间档可用两格宽");
   ok(place(0, 20).capRatio < 2, "[12d] 首末档收窄，避免压到邻居");
+}
+
+section("12e. 手机竖屏：名字区不能再把官方菜单顶宽");
+{
+  /* 官方菜单是 width:max-content + max-width:min(420px,100vw-32px)。
+     插件塞进去的名字区一旦有 min-content 宽度（20 模型 × 36px = 720px），
+     整块面板就会被顶到 100vw-32px —— 真机截图里「面板异常大、名字之间巨空」就是这个。
+     修法：名字视口钉死成插件算出的真实内宽（固定 px），内容再宽也只横向滚动。 */
+  const manyModels = Array.from({ length: 20 }, (_, i) => ({ id: "m" + i, name: "Model-" + (i + 1) }));
+  const groups = [
+    { id: "p0", name: "P0", models: manyModels },
+    { id: "p1", name: "P1", models: [{ id: "x", name: "X" }] },
+  ];
+  const ctx = await setup({
+    host: { snapshot: { current: { provider: "p0", model: "m0" }, groups, status: "ready", failures: [], pending: null, error: null } },
+    menuRect: { left: 0, top: 0, right: 240, bottom: 300, width: 240, height: 300 },
+  });
+  /* 竖屏：视口 390 放不下「菜单 + 220 右栏 + 名带加宽」→ 堆叠 */
+  ctx.bundle.window.innerWidth = 390;
+  ctx.bundle.flushObservers();
+  await settle();
+  const menu = ctx.menu.menu;
+  eq(menu.getAttribute("data-ces-provider-layout"), "stacked", "[12e] 手机竖屏走堆叠布局");
+  const viewport = menu.querySelector('div[data-ces-part="model-viewport"]');
+  ok(viewport !== null, "[12e] 名字视口存在");
+  /* 假 DOM 的节点 rect 默认 200×28（官方行也一样）→ 可用内宽 = 行宽 - 行左右内距 = 184。
+     真机上这个值就是官方行内容宽（菜单 240 时 = 216），公式是同一个。 */
+  eq(ctx.bundle.window.__cesBridge.availableBandWidth(), 184, "[12e] 可用宽度是行内**真实内宽**（行宽 - 行左右内距），不是菜单外宽");
+  /* 面板宽度钉回官方原宽：官方菜单 width:max-content 会被名字区顶到 max-width。 */
+  eq(menu.style.width, "240px", "[12e] 堆叠模式把菜单宽度钉回官方原宽（名字区再宽也不顶宽面板）");
+  eq(viewport.style.width ?? "", "", "[12e] 名字视口不再写死 px（宽度由钉住的面板决定，占满即可）");
+  const content = viewport.children[0];
+  eq(content.style.width, "720px", "[12e] 20 模型交错名字区宽度 = 20 × 36（由视口横向滚动）");
+  eq(content.getAttribute("data-scroll-rail") ?? null, null, "[12e] 已没有「单层横向滚动」标记");
+  ctx.react.unmount();
+}
+
+section("12f. 供应商竖轨贴边自动滚动（列表装不下时，刻度和名字一起滚）");
+{
+  const groups = Array.from({ length: 9 }, (_, i) => ({
+    id: "p" + i, name: "Provider " + (i + 1), models: [{ id: "p" + i + "-m", name: "Model" }],
+  }));
+  const ctx = await setup({
+    host: { snapshot: { current: { provider: "p3", model: "p3-m" }, groups, status: "ready", failures: [], pending: null, error: null } },
+  });
+  eq(ctx.internals.PROVIDER_ROW_HEIGHT, 22, "[12f] 供应商行高常量 = 22（刻度几何的唯一基准）");
+
+  /* 假 DOM 没有排版：手工给一个「可视区 136 / 内容 200」的几何，模拟宽屏装不下 9 家。
+     ⚠️ 指针事件必须**同步连发**、中途不 settle：React 桩每渲一次会重建节点，
+     而真实浏览器里指针捕获期间节点是稳定的 —— 这里按真实时序测。 */
+  const vhit = ctx.menu.menu.querySelector('div[data-ces-part="provider-track"]');
+  const body = vhit.parentNode;
+  const rail = vhit.querySelector('div[data-ces-part="provider-rail"]');
+  eq(body.className.includes("ces-provider-sidebar__body"), true, "[12f] 竖轨和名字列表在同一个滚动容器里");
+  body.scrollTop = 0;
+  body.scrollHeight = 200;
+  body.clientHeight = 136;
+  body.rect = { top: 100, bottom: 236, left: 0, right: 200, width: 200, height: 136 };
+  rail.rect = { top: 100, bottom: 298, left: 0, right: 10, width: 10, height: 198 };
+  vhit.rect = { top: 100, bottom: 298, left: 0, right: 22, width: 22, height: 198 };
+
+  vhit.fire("onPointerDown", { clientY: 150, pointerId: 1 });
+  vhit.fire("onPointerMove", { clientY: 230, pointerId: 1 });
+  ok(body.scrollTop > 0, "[12f] 拖到可见区底边 → 列表自动跟着滚（否则后面的供应商够不到）");
+
+  /* 已经滚到底：不滚过头、不报错 */
+  body.scrollTop = 64;
+  vhit.fire("onPointerMove", { clientY: 260, pointerId: 1 });
+  eq(body.scrollTop, 64, "[12f] 已滚到底时不会滚过头");
+
+  /* 松手一定停表：之后不再自动滚动 */
+  vhit.fire("onPointerUp", {});
+  const afterUp = body.scrollTop;
+  vhit.fire("onPointerMove", { clientY: 230, pointerId: 1 });
+  eq(body.scrollTop, afterUp, "[12f] 松手后停止自动滚动（计时器已清）");
+
+  /* 指针在中间区域：不该滚 */
+  body.scrollTop = 0;
+  vhit.fire("onPointerDown", { clientY: 140, pointerId: 2 });
+  vhit.fire("onPointerMove", { clientY: 160, pointerId: 2 });
+  eq(body.scrollTop, 0, "[12f] 指针在中间区域时不会自动滚");
+  vhit.fire("onPointerUp", {});
+  ctx.react.unmount();
+}
+
+section("12g. 模型横轨贴边自动滚动（名字区比面板宽时，名字/刻度/旋钮一起滚）");
+{
+  /* 纯函数：选中的模型滚出视口时，视口该滚到哪 */
+  const { internals } = await setup();
+  const target = internals.modelScrollTarget;
+  eq(target(720, 216, 0, 19, 20, 0), 504, "[12g] 最后一个模型：滚到最右（内容 720 - 可视 216）");
+  eq(target(720, 216, 0, 0, 20, 0), 0, "[12g] 第一个模型：保持在最左");
+  eq(target(720, 216, 504, 18, 20, 0), null, "[12g] 选中项已在可视范围内时不滚");
+  eq(target(216, 216, 0, 5, 20, 0), null, "[12g] 内容不溢出不滚");
+  eq(target(720, 216, 504, 19, 20, 0), 504, "[12g] 已经在最右时保持最右（不越界）");
+
+  /* DOM：手机竖屏 20 个模型 → 名字区 720 > 视口 216，可横向滚动 */
+  const manyModels = Array.from({ length: 20 }, (_, i) => ({ id: "m" + i, name: "Model-" + (i + 1) }));
+  const groups = [
+    { id: "p0", name: "P0", models: manyModels },
+    { id: "p1", name: "P1", models: [{ id: "x", name: "X" }] },
+  ];
+  const ctx = await setup({
+    host: { snapshot: { current: { provider: "p0", model: "m0" }, groups, status: "ready", failures: [], pending: null, error: null } },
+    menuRect: { left: 0, top: 0, right: 240, bottom: 300, width: 240, height: 300 },
+  });
+  ctx.bundle.window.innerWidth = 390;
+  ctx.bundle.flushObservers();
+  await settle();
+
+  const viewport = ctx.document.body.querySelector('div[data-ces-part="model-viewport"]');
+  const track = ctx.document.body.querySelector('div[data-ces-part="model-track"]');
+  const rail = ctx.document.body.querySelector('div[data-ces-part="model-rail"]');
+  ok(viewport !== null && track !== null && rail !== null, "[12g] 名字视口 / 模型轨 / 轨道都存在");
+
+  /* 假 DOM 没有排版：手工给「视口 216 / 内容 720」的几何，模拟手机两排交错放不下。
+     ⚠️ 指针事件同步连发、中途不 settle：React 桩每次渲染会重建节点，
+     真实浏览器里指针捕获期间节点是稳定的 —— 这里按真实时序测。 */
+  viewport.scrollWidth = 720;
+  viewport.clientWidth = 216;
+  viewport.scrollLeft = 0;
+  viewport.rect = { top: 100, bottom: 138, left: 32, right: 248, width: 216, height: 38 };
+  const railRect = { top: 100, bottom: 138, left: 32, right: 752, width: 720, height: 38 };
+  rail.rect = railRect;
+  track.rect = railRect;
+
+  track.fire("onPointerDown", { clientX: 140, pointerId: 1 });
+  track.fire("onPointerMove", { clientX: 240, pointerId: 1 });
+  ok(viewport.scrollLeft > 0, "[12g] 拖到名字区右边缘 → 名字区自动跟着滚（否则后面的模型够不到）");
+
+  viewport.scrollLeft = 504; /* 已到最右 */
+  track.fire("onPointerMove", { clientX: 260, pointerId: 1 });
+  eq(viewport.scrollLeft, 504, "[12g] 已经滚到最右时不会滚过头");
+
+  track.fire("onPointerUp", {});
+  const afterUp = viewport.scrollLeft;
+  track.fire("onPointerMove", { clientX: 240, pointerId: 1 });
+  eq(viewport.scrollLeft, afterUp, "[12g] 松手后停止自动滚动（计时器已清）");
+
+  /* 指针在中间区域：不该滚 */
+  viewport.scrollLeft = 0;
+  track.fire("onPointerDown", { clientX: 140, pointerId: 2 });
+  track.fire("onPointerMove", { clientX: 150, pointerId: 2 });
+  eq(viewport.scrollLeft, 0, "[12g] 指针在中间区域时不会自动滚");
+  track.fire("onPointerUp", {});
+  ctx.react.unmount();
 }
 
 section("13. 宿主半边（lib/index.js）");
@@ -1971,6 +2129,9 @@ section("19. 两种动画模式：简洁 / 完整，且都不受系统「减少�
     a.internals.writeSettings({ motion: mode });
     const b = await setup({ reducedMotion: false });
     b.internals.writeSettings({ motion: mode });
+    /* 设置是通过 window 事件广播的（不是同步 setState）：等两边都重渲染完再比。 */
+    await settle();
+    await settle();
     eq(a.react.find("root").getAttribute("data-motion"), b.react.find("root").getAttribute("data-motion"),
       `[19] ${mode}：系统开关不改变 data-motion`);
     eq(String(a.react.find("track").getAttribute("title")), String(b.react.find("track").getAttribute("title")),
