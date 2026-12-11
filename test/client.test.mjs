@@ -2786,6 +2786,48 @@ for (const kind of ["provider", "model", "effort"]) {
   ctx.react.unmount();
 }
 
+section("54. Wheel handoff after a supplier change");
+for (const kind of ["model", "effort"]) {
+  for (const order of ["snapshot-first", "reply-first"]) {
+    const snapshot = __provSnapshot();
+    snapshot.groups = snapshot.groups.map((group) => group.id !== "openai" ? group : { ...group, models: group.models.map((model) => ({ ...model, reasoning: { defaultEffort: "high", efforts: [{ id: "low" }, { id: "high" }] } })) });
+    let publish;
+    const ctx = await setup({ host: { snapshot, select(selection, store) {
+      const apply = (current) => store.set({ ...store.getSnapshot(), current });
+      if (selection.provider === "openai" && !publish) {
+        publish = () => apply({ provider: "openai", model: "o3-mini", reasoningEffort: "high" });
+        if (order === "snapshot-first") publish();
+      } else apply(selection);
+      return { ok: true };
+    } } });
+    ok(wheel(__namedNodes(ctx).providerTrack, 1, { deltaMode: 1 }), `[54] ${kind}/${order}: preview next supplier`);
+    await waitForProviderWheel();
+    eq(ctx.host.selects[0]?.model, "gpt-5", `[54] ${kind}/${order}: request preferred model`);
+    const hit = () => kind === "model" ? __namedNodes(ctx).modelTrack : track(ctx.react);
+    if (order === "reply-first") {
+      ok(!wheel(hit(), -1, { deltaMode: 1 }), `[54] ${kind}: do not write to the old supplier while switching`);
+      publish();
+      await settle();
+    }
+    ok(wheel(hit(), -1, { deltaMode: 1 }), `[54] ${kind}/${order}: wheel works on the confirmed supplier`);
+    await settle();
+    const write = ctx.host.selects[1];
+    eq(write?.provider, "openai", `[54] ${kind}/${order}: writes the confirmed supplier`);
+    eq(write?.model, kind === "model" ? "gpt-5" : "o3-mini", `[54] ${kind}/${order}: writes the actual model context`);
+    eq(write?.reasoningEffort, kind === "model" ? "high" : "low", `[54] ${kind}/${order}: writes the appropriate effort`);
+    ctx.react.unmount();
+  }
+}
+{
+  const ctx = await setup({ host: { effort: "unknown-provider-effort" } });
+  const current = Number(track(ctx.react).getAttribute("aria-valuenow"));
+  const direction = current === 0 ? 1 : -1;
+  ok(wheel(track(ctx.react), direction, { deltaMode: 1 }), "[54] effort wheel steps from the displayed fallback when raw id is unsupported");
+  await settle();
+  eq(Number(track(ctx.react).getAttribute("aria-valuenow")), current + direction, "[54] fallback advances exactly one displayed step");
+  ctx.react.unmount();
+}
+
 console.log(`\n${failed === 0 ? "全部通过 ✅" : "有失败 ❌"} （${passed} 项通过，${failed} 项失败）`);
 if (failed > 0) {
   console.log("失败项：");
