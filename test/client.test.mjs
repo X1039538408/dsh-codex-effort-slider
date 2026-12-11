@@ -2643,6 +2643,87 @@ section("52. 三组动画参数都必须稳定（不许 bang-bang 自激振荡�
 
 /* ══════════════════════════════════════════════════════════════════════ */
 
+section("53. Native wheel quick selection");
+function wheel(node, deltaY, init = {}) {
+  let prevented = false, stopped = false;
+  node.dispatch("wheel", { deltaX: 0, deltaY, deltaMode: 0, cancelable: true,
+    preventDefault() { prevented = true; }, stopPropagation() { stopped = true; }, ...init });
+  return prevented && stopped;
+}
+{
+  const ctx = await setup({ host: { snapshot: __namedSnapshot() } });
+  const { host, react } = ctx;
+  const hits = __namedNodes(ctx);
+  ok(!wheel(hits.providerLabels[0], 40), "[53] provider label keeps native wheel");
+  ok(!wheel(hits.providerTrack, 40, { ctrlKey: true }), "[53] modifier passes through");
+  ok(!wheel(hits.modelTrack, 40, { deltaX: 50 }), "[53] horizontal-dominant wheel passes through");
+  ok(wheel(hits.modelTrack, 19), "[53] valid partial wheel stays on rail");
+  eq(host.selects.length, 0, "[53] pixels below threshold do not select");
+  ok(wheel(hits.modelTrack, 21), "[53] wheel accumulated to one step");
+  await settle();
+  eq(host.selects.length, 1, "[53] model wheel issues one select");
+  ok(wheel(__namedNodes(ctx).modelTrack, -1, { deltaMode: 1 }), "[53] line up steps back");
+  await settle();
+  ok(wheel(__namedNodes(ctx).providerTrack, 1, { deltaMode: 2 }), "[53] provider page down steps next");
+  await settle();
+  eq(host.selects.length, 3, "[53] independent provider/model paths");
+  const stale = __namedNodes(ctx).providerTrack;
+  ctx.menu.close();
+  await settle();
+  ok(!wheel(stale, 40), "[53] detached rail no longer captures wheel");
+  react.unmount();
+}
+{
+  const ctx = await setup();
+  const { host, react } = ctx;
+  const node = track(react);
+  ok(wheel(node, 1, { deltaMode: 1 }), "[53] effort rail uses native wheel");
+  await settle();
+  eq(host.selects[0]?.reasoningEffort, "max", "[53] effort down advances by one");
+  ok(!wheel(track(react), 40), "[53] boundary releases wheel");
+  react.unmount();
+}
+
+for (const kind of ["provider", "model", "effort"]) {
+  for (const outcome of ["confirm", "reject", "close"]) {
+    let finish;
+    const select = (selection, store) => {
+      const confirm = () => { store.set({ ...store.getSnapshot(), current: { ...store.getSnapshot().current, ...selection } }); return { ok: true }; };
+      if (finish) return confirm();
+      return new Promise((resolve, reject) => { finish = () => outcome === "reject" ? reject(new Error("wheel rejected")) : resolve(confirm()); });
+    };
+    const ctx = await setup({ host: { select, ...(kind !== "effort" ? { snapshot: __namedSnapshot() } : {}) } });
+    const hit = () => kind === "effort" ? track(ctx.react) : __namedNodes(ctx)[kind + "Track"];
+    const mode = { deltaMode: 1 };
+    ok(wheel(hit(), 1, mode) && wheel(hit(), -1, mode), `[53] ${kind}/${outcome}: reverse latest preview`);
+    eq(ctx.host.selects.length, 1, `[53] ${kind}/${outcome}: one write in flight`);
+    if (outcome === "close") { ctx.menu.close(); await settle(); }
+    finish();
+    await settle();
+    eq(ctx.host.selects.length, outcome === "confirm" ? 2 : 1, `[53] ${kind}/${outcome}: pending target lifecycle`);
+    const field = { provider: "provider", model: "model", effort: "reasoningEffort" }[kind];
+    if (outcome === "confirm") eq(ctx.host.selects[1]?.[field], { provider: "openai", model: "gpt-5", effort: "high" }[kind], `[53] ${kind}: reverse selects original target`);
+    if (outcome === "reject") {
+      ok(wheel(hit(), 1, mode), `[53] ${kind}: fresh wheel works after refusal`);
+      await settle();
+      eq(ctx.host.selects.length, 2, `[53] ${kind}: no stuck queue after refusal`);
+    }
+    ctx.react.unmount();
+  }
+}
+
+{
+  const ctx = await setup({ host: { select: () => ({ ok: true }) } });
+  ok(wheel(track(ctx.react), 1, { deltaMode: 1 }), "[53] effort request accepted before model switch");
+  await settle();
+  ctx.host.store.set(__namedSnapshot());
+  ctx.bundle.flushObservers();
+  await settle();
+  ok(wheel(__namedNodes(ctx).modelTrack, 1, { deltaMode: 1 }), "[53] old effort confirmation does not block the new model rail");
+  eq(ctx.host.selects[1]?.model, "o3-mini", "[53] new selection uses the new directory");
+  ctx.react.unmount();
+}
+
 console.log(`\n${failed === 0 ? "全部通过 ✅" : "有失败 ❌"} （${passed} 项通过，${failed} 项失败）`);
 if (failed > 0) {
   console.log("失败项：");
