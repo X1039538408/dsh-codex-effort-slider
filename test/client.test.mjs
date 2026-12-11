@@ -2644,6 +2644,10 @@ section("52. 三组动画参数都必须稳定（不许 bang-bang 自激振荡�
 /* ══════════════════════════════════════════════════════════════════════ */
 
 section("53. Native wheel quick selection");
+const waitForProviderWheel = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  await settle();
+};
 function wheel(node, deltaY, init = {}) {
   let prevented = false, stopped = false;
   node.dispatch("wheel", { deltaX: 0, deltaY, deltaMode: 0, cancelable: true,
@@ -2666,6 +2670,9 @@ function wheel(node, deltaY, init = {}) {
   await settle();
   ok(wheel(__namedNodes(ctx).providerTrack, 1, { deltaMode: 2 }), "[53] provider page down steps next");
   await settle();
+  eq(__namedNodes(ctx).providerTrack.getAttribute("aria-valuetext"), "Anthropic", "[53] provider highlights candidate immediately");
+  eq(host.selects.length, 2, "[53] provider preview does not commit yet");
+  await waitForProviderWheel();
   eq(host.selects.length, 3, "[53] independent provider/model paths");
   const stale = __namedNodes(ctx).providerTrack;
   ctx.menu.close();
@@ -2695,7 +2702,10 @@ for (const kind of ["provider", "model", "effort"]) {
     const ctx = await setup({ host: { select, ...(kind !== "effort" ? { snapshot: __namedSnapshot() } : {}) } });
     const hit = () => kind === "effort" ? track(ctx.react) : __namedNodes(ctx)[kind + "Track"];
     const mode = { deltaMode: 1 };
-    ok(wheel(hit(), 1, mode) && wheel(hit(), -1, mode), `[53] ${kind}/${outcome}: reverse latest preview`);
+    const first = wheel(hit(), 1, mode);
+    if (kind === "provider") await waitForProviderWheel();
+    ok(first && wheel(hit(), -1, mode), `[53] ${kind}/${outcome}: reverse latest preview`);
+    if (kind === "provider") await waitForProviderWheel();
     eq(ctx.host.selects.length, 1, `[53] ${kind}/${outcome}: one write in flight`);
     if (outcome === "close") { ctx.menu.close(); await settle(); }
     finish();
@@ -2705,13 +2715,65 @@ for (const kind of ["provider", "model", "effort"]) {
     if (outcome === "confirm") eq(ctx.host.selects[1]?.[field], { provider: "openai", model: "gpt-5", effort: "high" }[kind], `[53] ${kind}: reverse selects original target`);
     if (outcome === "reject") {
       ok(wheel(hit(), 1, mode), `[53] ${kind}: fresh wheel works after refusal`);
-      await settle();
+      if (kind === "provider") await waitForProviderWheel();
+      else await settle();
       eq(ctx.host.selects.length, 2, `[53] ${kind}: no stuck queue after refusal`);
     }
     ctx.react.unmount();
   }
 }
 
+{
+  const ctx = await setup({ host: { snapshot: __namedSnapshot("deepseek-account", "ds-1") } });
+  const hit = () => __namedNodes(ctx).providerTrack;
+  const tick = { deltaMode: 1 };
+  ok(wheel(hit(), 1, tick) && wheel(hit(), 1, tick) && wheel(hit(), -1, tick), "[53] provider burst follows every tick and reversal");
+  eq(ctx.host.selects.length, 0, "[53] intermediate providers do not write");
+  await waitForProviderWheel();
+  eq(ctx.host.selects.map((s) => s.provider).join(","), "openai", "[53] only the final provider was committed");
+  ok(wheel(hit(), 1, tick) && wheel(hit(), -1, tick), "[53] provider burst can return to origin");
+  await waitForProviderWheel();
+  eq(ctx.host.selects.length, 1, "[53] return to origin needs no extra write");
+  ok(wheel(hit(), -1, tick), "[53] browse before menu close");
+  ctx.menu.close();
+  await waitForProviderWheel();
+  eq(ctx.host.selects.length, 1, "[53] close cancels an unsubmitted provider preview");
+  ctx.react.unmount();
+}
+{
+  const ctx = await setup({ host: { snapshot: __namedSnapshot("deepseek-account", "ds-1") } });
+  const hit = () => __namedNodes(ctx).providerTrack;
+  ok(wheel(hit(), 40), "[53] first touchpad step previews a provider");
+  for (let i = 0; i < 4; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 55));
+    ok(wheel(hit(), 5), "[53] subsequent partial touchpad input stays on rail");
+  }
+  eq(ctx.host.selects.length, 0, "[53] small events keep the provider quiet timer from expiring");
+  await waitForProviderWheel();
+  eq(ctx.host.selects.map((s) => s.provider).join(","), "openai", "[53] touchpad burst commits once after quiet");
+  ctx.react.unmount();
+}
+{
+  const ctx = await setup({ host: { snapshot: __provSnapshot() } });
+  ok(wheel(__namedNodes(ctx).providerTrack, 1, { deltaMode: 1 }), "[53] provider preview before using effort rail");
+  ok(wheel(track(ctx.react), -1, { deltaMode: 1 }), "[53] effort rail keeps its immediate action");
+  await waitForProviderWheel();
+  eq(ctx.host.selects.length, 1, "[53] effort action cancels the pending provider change");
+  eq(ctx.host.selects[0]?.provider, "deepseek-account", "[53] effort applies to the confirmed provider");
+  ctx.react.unmount();
+}
+{
+  const ctx = await setup({ host: { snapshot: __namedSnapshot("deepseek-account", "ds-1") } });
+  ok(wheel(__namedNodes(ctx).providerTrack, 1, { deltaMode: 1 }), "[53] preview before target leaves directory");
+  const state = ctx.host.store.getSnapshot();
+  ctx.host.store.set({ ...state, groups: state.groups.filter((group) => group.id !== "openai") });
+  await waitForProviderWheel();
+  eq(ctx.host.selects.length, 0, "[53] vanished provider cannot be committed");
+  ctx.host.store.set(state);
+  await settle();
+  eq(__namedNodes(ctx).providerTrack.getAttribute("aria-valuenow"), "0", "[53] failed preview cannot reappear on directory refresh");
+  ctx.react.unmount();
+}
 {
   const ctx = await setup({ host: { select: () => ({ ok: true }) } });
   ok(wheel(track(ctx.react), 1, { deltaMode: 1 }), "[53] effort request accepted before model switch");
