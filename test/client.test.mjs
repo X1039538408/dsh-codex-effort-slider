@@ -2703,7 +2703,7 @@ function wheel(node, deltaY, init = {}) {
   const hits = __namedNodes(ctx);
   ok(!wheel(ctx.menu.modelRow, 120, { shiftKey: true }), "[53] shift on model row stays native");
   ok(!wheel(ctx.menu.effortRow, 120, { ctrlKey: true }), "[53] effort row preserves zoom");
-  ok(!wheel(hits.providerLabels[0], 40), "[53] provider label keeps native wheel");
+  ok(!wheel(hits.providerLabels[0], 40, { ctrlKey: true }), "[53] provider label preserves zoom");
   ok(!wheel(hits.providerTrack, 40, { ctrlKey: true }), "[53] modifier passes through");
   ok(!wheel(hits.modelTrack, 40, { deltaX: 50 }), "[53] horizontal-dominant wheel passes through");
   ok(wheel(hits.modelTrack, 19), "[53] valid partial wheel stays on rail");
@@ -2713,12 +2713,18 @@ function wheel(node, deltaY, init = {}) {
   eq(host.selects.length, 1, "[53] model wheel issues one select");
   ok(wheel(__namedNodes(ctx).modelTrack, -1, { deltaMode: 1 }), "[53] line up steps back");
   await settle();
-  ok(wheel(__namedNodes(ctx).providerTrack, 1, { deltaMode: 2 }), "[53] provider page down steps next");
+  const column = __namedNodes(ctx);
+  ok(wheel(column.providerLabels[0], 19), "[53] provider name captures light wheel");
+  eq(column.providerTrack.getAttribute("aria-valuetext"), "OpenAI", "[53] partial wheel does not switch");
+  ok(wheel(column.providerHost, 1), "[53] provider padding shares the name threshold");
   await settle();
   eq(__namedNodes(ctx).providerTrack.getAttribute("aria-valuetext"), "Anthropic", "[53] provider highlights candidate immediately");
   eq(host.selects.length, 2, "[53] provider preview does not commit yet");
   await waitForProviderWheel();
   eq(host.selects.length, 3, "[53] independent provider/model paths");
+  ok(wheel(__namedNodes(ctx).providerViewport, -1, { deltaMode: 2 }), "[53] provider viewport page up steps back");
+  await settle();
+  eq(__namedNodes(ctx).providerTrack.getAttribute("aria-valuetext"), "OpenAI", "[53] viewport previews previous supplier");
   const stale = __namedNodes(ctx).providerTrack;
   ctx.menu.close();
   await settle();
@@ -2794,7 +2800,7 @@ for (const kind of ["provider", "model", "effort"]) {
   ok(wheel(hit(), 40), "[53] first touchpad step previews a provider");
   for (let i = 0; i < 4; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 55));
-    ok(wheel(hit(), 5), "[53] subsequent partial touchpad input stays on rail");
+    ok(wheel(hit(), 4), "[53] touchpad input stays below one more step (4 × 4 < 20)");
   }
   eq(ctx.host.selects.length, 0, "[53] small events keep the provider quiet timer from expiring");
   await waitForProviderWheel();
