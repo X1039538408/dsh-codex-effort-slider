@@ -1,6 +1,6 @@
-# dsh-codex-effort-slider
+# dsh-codex-effort-slider-plus
 
-[![npm version](https://img.shields.io/npm/v/dsh-codex-effort-slider?color=8b5cf6&label=npm)](https://www.npmjs.com/package/dsh-codex-effort-slider) [![npm downloads](https://img.shields.io/npm/dm/dsh-codex-effort-slider?color=4d93f8&label=downloads)](https://www.npmjs.com/package/dsh-codex-effort-slider) [![license](https://img.shields.io/badge/license-MIT-4d93f8)](https://raw.githubusercontent.com/Microqian2th/dsh-codex-effort-slider/main/LICENSE)
+**滚轮增强版** · 设置 → 插件 → 添加插件 → `github:X1039538408/dsh-codex-effort-slider`
 
 给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）用的 **三层离散滑轨**：供应商、模型、推理等级。
 
@@ -101,26 +101,22 @@
 
 拖到最高档：轨道变为**紫色星云**（流向渐变 + 扫光 + 22 颗错峰星尘粒子），那一行同时描一圈紫边。
 
-**30 秒上手**：下载/克隆本仓库 → 双击 `install.cmd`（或按下面的「安装」一节）→
-**完全退出并重开** DSH Desktop。
+## 安装滚轮增强版（Plus）
 
-## 安装
+1. 打开 **设置 → 插件 → 添加插件**，粘贴以下完整地址：
 
-### 首选:npm 一条命令（已发布到 registry）
+   ```text
+   github:X1039538408/dsh-codex-effort-slider
+   ```
 
-```powershell
-# 非 desktop profile
-dsh plugin --profile <你的 profile> add dsh-codex-effort-slider
-```
+2. 点击 **安装**，确认插件包名为 `dsh-codex-effort-slider-plus`。桌面版安装后完全退出并重开。
+3. 打开模型菜单，在供应商名称上滚动鼠标，确认预览跟随切换。
 
-> **DSH Desktop 用户**：桌面版的 profile 由 Electron 独占管理，命令行装不了它 —— 请走
-> **设置 → 插件 → 添加插件**，在输入框里填 **`dsh-codex-effort-slider`**（包名，现在直接走 npm），
-> 或填 `github:Microqian2th/dsh-codex-effort-slider`，点安装，**完全退出并重开** DSH Desktop。
-> 装出来的就是上面那组真机截图的样子。
+本仓库基于 [Microqian2th 的原版](https://github.com/Microqian2th/dsh-codex-effort-slider)。只填 `dsh-codex-effort-slider` 会安装原版。请勿同时启用两个版本。更新已安装的 Plus 时，按面板提示先卸载旧版，再用相同地址安装。
 
-不想用 npm 也没问题 —— 下面两条路一样有效。
+### 无法直连 GitHub 时：本地安装
 
-> 直接下载打包好的 zip：[**Releases → 最新版**](https://github.com/Microqian2th/dsh-codex-effort-slider/releases/latest)。
+从能访问 GitHub 的设备下载 [本仓库 main 分支 ZIP](https://github.com/X1039538408/dsh-codex-effort-slider/archive/refs/heads/main.zip)，解压后选择包含 `package.json` 的目录。
 
 **只走 DSH Desktop 自己的插件面板**——命令行装不了 `desktop` profile：
 
@@ -161,14 +157,11 @@ npm run pack      # = powershell -NoProfile -ExecutionPolicy Bypass -File pack-d
 
 ### 接收方怎么装（三种，按省事程度排序）
 
-1. **面板安装（推荐）**：DSH Desktop → **设置 → 插件 → 添加插件**，填三者之一：
-   - **本地目录路径**（解开 zip 后那一层目录）
-   - **`github:<用户名>/<仓库>`**（面板会先做一次 GitHub 连接检查，再交给 pnpm 拉取）
-   - **npm 包名 `dsh-codex-effort-slider`**（**已发布**，走 registry；DSH 默认已配 npm 镜像作为回退）
+1. **面板安装（推荐）**：在「添加插件」里填 `github:X1039538408/dsh-codex-effort-slider`，或填本仓库源码解压后的本地目录。
 2. **命令行**（**只有非 desktop profile 能这么装**）：
    ```powershell
    dsh plugin --profile tui add link:"<插件的绝对路径>"
-   dsh plugin --profile tui add github:<用户名>/<仓库>
+   dsh plugin --profile tui add github:X1039538408/dsh-codex-effort-slider
    ```
    `desktop` 是 Electron 保留 profile，命令行会被直接拒绝
    （`error: profile "desktop" is managed exclusively by the Electron application`）。
