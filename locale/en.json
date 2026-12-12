@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Reasoning Effort Slider",
-    "description": "A Codex-style reasoning-effort slider for DeepSeek Harness"
+    "title": "Starrail · Reasoning slider Plus",
+    "description": "Scroll, click or drag the three rails in the model menu to switch providers, models and reasoning levels. Effort preferences are stored per provider and model in this browser."
   }
 }

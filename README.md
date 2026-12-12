@@ -1,6 +1,19 @@
-# dsh-codex-effort-slider-plus
+# 星轨 · 推理滑轨 Plus
 
-**滚轮增强版** · 设置 → 插件 → 添加插件 → `github:X1039538408/dsh-codex-effort-slider`
+**滚轮增强版** · [GitHub 发布页](https://github.com/X1039538408/dsh-codex-effort-slider/releases) · [中文更新日志](https://github.com/X1039538408/dsh-codex-effort-slider/blob/main/CHANGELOG.md)
+
+### 推荐：通过 DSH「发现」安装与更新
+
+1. 在运行 DSH 的电脑上启用官方可选的「自定义插件索引」功能（若当前版本提供），添加以下索引地址：
+
+   ```text
+   https://raw.githubusercontent.com/X1039538408/dsh-codex-effort-slider/main/market.json
+   ```
+
+2. 刷新「发现」，查找 **星轨 · 推理滑轨 Plus**，核对作者 `X1039538408` 和包名 `dsh-codex-effort-slider-plus`。仅在信任来源时安装。索引固定到完整提交；以后有更高版本时，从「发现」确认更新。
+3. 旧版若来自本地链接、浮动分支或标签，不能直接走原生 Git 更新。先确认新版能下载、保留原安装地址或旧包，再按 DSH 提示卸载旧版并从索引重装一次。重启对应的 Web 服务或桌面端后刷新页面。不要同时安装原版和 Plus。
+
+**没有「发现」？** 在 GitHub 发布说明中复制带 40 位提交号的安装地址，或下载离线 ZIP。v1.16.0 起，右键滑轨 → 滑条设置右上角「检查更新」可手动查询索引；只在点击时访问 GitHub，不发送会话、模型或偏好，不会自动安装。失败时可打开「发布页」。DSH 0.2.2-rc.5 的已安装详情页右上角更新按钮只查注册表版本，不会因为 GitHub 发布而显示。
 
 给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）用的 **三层离散滑轨**：供应商、模型、推理等级。
 
@@ -189,7 +202,7 @@ npm run pack      # = powershell -NoProfile -ExecutionPolicy Bypass -File pack-d
   加两个官方 class；哈希前缀不依赖（收起态那段档位文字是**按文字**认的）。官方若改语义，插件
   **静默不生效**（fail-open），不会把官方界面改坏。本插件**不注册任何宿主钩子、不注入消息**
   （测试里有 `ctx.on` 监视断言守着这一点）。
-- 许可 MIT（见 `LICENSE`）。`package.json` 已去掉 `"private"`，并发布在 npm 上：**`dsh-codex-effort-slider`**。
+- 许可 MIT（见 `LICENSE`）。本 Plus 分支仅通过 GitHub 发布，不是 npm 上的 `dsh-codex-effort-slider` 原版。
 
 ## 它怎么工作（两半）
 

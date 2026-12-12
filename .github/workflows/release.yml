@@ -1,0 +1,49 @@
+name: Publish slider release
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref_type == 'tag' && github.repository == 'X1039538408/dsh-codex-effort-slider'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm run test:all
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+      - run: |
+          npm run pack
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = Get-Item dist/*.zip
+          "$((Get-FileHash $zip.FullName).Hash.ToLower())  $($zip.Name)" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slider
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: slider
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          printf '固定版本安装地址：`github:%s#%s`\n\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" > notes.md
+          printf '自定义插件索引：`https://raw.githubusercontent.com/%s/main/market.json`\n\n' "$GITHUB_REPOSITORY" >> notes.md
+          printf '中文更新日志：https://github.com/%s/blob/%s/CHANGELOG.md\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "星轨 · 推理滑轨 Plus $GITHUB_REF_NAME" --notes-file notes.md *.zip SHA256SUMS.txt
