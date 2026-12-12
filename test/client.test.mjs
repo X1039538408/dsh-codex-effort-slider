@@ -58,6 +58,10 @@ async function setup(options = {}) {
     ? createModelMenu(document, options.modelMenu)
     : createOfficialMenu(document, options.menu);
   const bundle = loadBundle(BUNDLE, document, { reducedMotion: options.reducedMotion === true });
+  if (options.storage) {
+    bundle.localStorage.getItem = options.storage.getItem;
+    bundle.localStorage.setItem = options.storage.setItem;
+  }
   // 可选：在挂载前给菜单一个真实几何/宿主定位读数（默认 FakeNode 全是 0）。
   if (options.menuRect && menu.menu) menu.menu.rect = { ...options.menuRect };
   if (typeof options.getComputedStyle === "function") {
@@ -893,6 +897,76 @@ async function __provDo(ctx, action, index) {
   ctx.react.unmount();
 }
 {
+  // 同名模型也必须按供应商隔离；切到没有推理能力的模型后仍能恢复。
+  const snapshot = __provSnapshot();
+  const reasoning = { defaultEffort: 'default', efforts: ['low', 'default', 'max'].map(id => ({ id })) };
+  snapshot.groups = snapshot.groups.map((g, i) => i === 2 ? g : { ...g, models: [{ id: 'shared', name: 'Shared', reasoning }] });
+  snapshot.current = { provider: 'deepseek-account', model: 'shared', reasoningEffort: 'max' };
+  const ctx = await setup({ host: { snapshot } });
+  const publish = async (current, groups = snapshot.groups) => {
+    ctx.host.store.set({ ...snapshot, groups, current });
+    await settle();
+  };
+  const go = async key => {
+    const n = ctx.host.selects.length;
+    await __provDo(ctx, 'key', key);
+    eq(ctx.host.selects.length, n + 1, '[effort-return] 单次切换只写一次');
+    const request = ctx.host.selects.at(-1);
+    await publish(request);
+    return request.reasoningEffort;
+  };
+  eq(await go('End'), undefined, '[effort-return] 无推理模型不传档位');
+  eq(await go('Home'), 'max', '[effort-return] 无推理供应商往返恢复 max');
+  await publish(snapshot.current);
+  await go('ArrowDown');
+  await publish({ provider: 'openai', model: 'shared', reasoningEffort: 'low' });
+  eq(await go('Home'), 'max', '[effort-return] 同名模型不串档');
+  await publish({ ...snapshot.current, reasoningEffort: 'default' });
+  eq(await go('ArrowDown'), 'low', '[effort-return] 第二家恢复 low');
+  eq(await go('Home'), 'default', '[effort-return] 主动选 default 覆盖旧 max');
+  await publish(snapshot.current);
+  await go('End');
+  const narrowed = snapshot.groups.map((g, i) => i ? g : { ...g, models: [{ id: 'shared', reasoning: { ...reasoning, efforts: reasoning.efforts.slice(0, 2) } }] });
+  await publish(ctx.host.selects.at(-1), narrowed);
+  eq(await go('Home'), 'default', '[effort-return] 已下架档位不再发送');
+  ctx.react.unmount();
+}
+{
+  // 重载真实 bundle，只复用本地存储；旧会话初始快照不能覆盖偏好。
+  const a = __provSnapshot();
+  a.current.reasoningEffort = 'low';
+  const b = { ...a, current: { provider: 'anthropic', model: 'claude-sonnet-4' } };
+  const first = await setup({ host: { snapshot: a } });
+  const storage = first.bundle.localStorage;
+  first.react.unmount();
+  async function returnToA(expected, label) {
+    const ctx = await setup({ storage, host: { snapshot: b }, props: { sessionId: 'another-session' } });
+    eq(ctx.host.selects.length, 0, '[persist] 启动不写宿主');
+    await __provDo(ctx, 'key', 'Home');
+    eq(ctx.host.selects[0]?.reasoningEffort, expected, '[persist] ' + label);
+    ctx.react.unmount();
+  }
+  await returnToA('low', '重新加载并跨会话恢复');
+  const stale = await setup({ storage, host: { snapshot: { ...a, current: { ...a.current, reasoningEffort: 'high' } } } });
+  stale.react.unmount();
+  await returnToA('low', '旧会话挂载不覆盖偏好');
+  const change = await setup({ storage, host: { snapshot: __provSnapshot() } });
+  change.host.store.set({ ...a, pending: a.current, current: { ...a.current, reasoningEffort: 'high' } });
+  await settle();
+  await returnToA('low', '待确认档位不能写入存储');
+  change.host.store.set({ ...a, current: { ...a.current, reasoningEffort: 'high' } });
+  await settle();
+  change.react.unmount();
+  await returnToA('high', '后续确认值更新持久记忆');
+  const blocked = { getItem() { throw Error('blocked'); }, setItem() { throw Error('quota'); } };
+  const fallback = await setup({ storage: blocked, host: { snapshot: a } });
+  fallback.host.store.set(b);
+  await settle();
+  await __provDo(fallback, 'key', 'Home');
+  eq(fallback.host.selects[0]?.reasoningEffort, 'low', '[persist] 禁用存储仍可当次往返');
+  fallback.react.unmount();
+}
+{
   // 记忆：确认后记住模型；拖走再拖回用记住的那个
   const ctx = await setup({ host: { snapshot: __provSnapshot() } });
   await __provDo(ctx, "down", 1);
@@ -1182,7 +1256,7 @@ function __clickLabel(node) { node.fire("onClick", {}); }
   ctx.react.unmount();
 }
 {
-  // 点击模型标签精确选择；事件不钻入官方模型子面板，且纯模型切换无脉冲
+  // 点击模型标签精确选择；事件不钻入官方模型子面板，且纯模型切换只点亮模型轨
   const ctx = await setup({ host: { snapshot: __namedSnapshot() } });
   let drilled = false;
   ctx.menu.modelRow.handlers.onClick = () => { drilled = true; };
@@ -1193,6 +1267,7 @@ function __clickLabel(node) { node.fire("onClick", {}); }
   ok(!drilled, "[12c] 点击模型标签不会钻入官方子面板");
   ctx.host.store.set({ ...__namedSnapshot("openai", "o3-mini") });
   await settle();
+  eq(ctx.menu.menu.querySelectorAll('span[data-ces-part="model-spark"]').length, 4, "[12c] 模型确认亮四颗星");
   eq(__namedNodes(ctx).modelLabels[1].getAttribute("data-selected"), "1", "[12c] 快照确认后模型标签选中态更新");
   eq(ctx.menu.menu.querySelectorAll('span[data-ces-part="provider-spark"]').length, 0, "[12c] 同家换模型不播放提供商脉冲");
   ctx.react.unmount();
@@ -2741,6 +2816,55 @@ function wheel(node, deltaY, init = {}) {
   react.unmount();
 }
 
+function flashes(ctx, part) {
+  return ctx.menu.menu.querySelectorAll(`span[data-ces-part="${part}"]`);
+}
+for (const [mode, ms, stars] of [["full", 320, 4], ["fast", 160, 2], ["quick", 120, 0]]) {
+  for (const kind of ["effort", "model"]) {
+    let accept;
+    const ctx = await setup({ host: {
+      ...(kind === "model" ? { snapshot: __namedSnapshot() } : {}),
+      select: () => new Promise(resolve => { accept = resolve; }),
+    } });
+    ctx.internals.writeSettings({ motion: mode });
+    await settle();
+    const part = kind === "effort" ? "max-ring" : stars ? "model-spark" : "model-glint";
+    const count = () => flashes(ctx, part).length;
+    const label = `[fx] ${mode}/${kind}`;
+    wheel(kind === "effort" ? track(ctx.react) : __namedNodes(ctx).modelTrack, 20);
+    await settle();
+    const store = ctx.host.store;
+    const snap = store.getSnapshot();
+    const publish = () => store.set({ ...snap, current: { ...snap.current, ...ctx.host.selects[0] } });
+    const ack = () => accept({ ok: true });
+    (mode === "fast" ? ack : publish)();
+    await settle();
+    await runFrames(ctx);
+    eq(count(), 0, label + " 单独快照或回执不亮");
+    (mode === "fast" ? publish : ack)();
+    await settle();
+    await runFrames(ctx);
+    eq(count(), kind === "model" ? stars || 1 : Number(stars > 0), label + " 确认后按模式反馈");
+    if (count()) eq(flashes(ctx, part)[0].style.animationDuration, ms + "ms", label + " 时长");
+    if (!stars) eq(flashes(ctx, "model-spark").length, 0, label + " 简洁不散射");
+    ctx.react.unmount();
+  }
+}
+for (const n of [2, 6]) {
+  const snapshot = __namedSnapshot();
+  const efforts = Array.from({ length: n }, (_, i) => ({ id: "tier" + i, name: "Tier " + i }));
+  snapshot.current.reasoningEffort = efforts[n - 2].id;
+  snapshot.groups = snapshot.groups.map(g => ({ ...g, models: g.models.map(m => ({ ...m, reasoning: { efforts, defaultEffort: efforts[0].id } })) }));
+  const ctx = await setup({ host: { snapshot } });
+  wheel(track(ctx.react), 20);
+  await settle();
+  ctx.host.store.set({ ...snapshot, current: { ...snapshot.current, reasoningEffort: efforts[n - 1].id } });
+  await settle();
+  await runFrames(ctx);
+  eq(flashes(ctx, "max-ring").length, 1, `[fx] ${n} 档按位置而非名称触发`);
+  ctx.react.unmount();
+}
+
 for (const kind of ["provider", "model", "effort"]) {
   for (const outcome of ["confirm", "reject", "close"]) {
     let finish;
@@ -2764,6 +2888,7 @@ for (const kind of ["provider", "model", "effort"]) {
     if (outcome === "close") { ctx.menu.close(); await settle(); }
     finish();
     await settle();
+    eq(flashes(ctx, "max-ring").length, 0, `[fx] ${kind}/${outcome}: 反向操作不点亮旧最高档`);
     eq(ctx.host.selects.length, outcome === "confirm" ? 2 : 1, `[53] ${kind}/${outcome}: pending target lifecycle`);
     const field = { provider: "provider", model: "model", effort: "reasoningEffort" }[kind];
     if (outcome === "confirm") eq(ctx.host.selects[1]?.[field], { provider: "openai", model: "gpt-5", effort: "high" }[kind], `[53] ${kind}: reverse selects original target`);
