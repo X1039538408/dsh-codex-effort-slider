@@ -63,6 +63,7 @@ async function setup(options = {}) {
   if (typeof options.getComputedStyle === "function") {
     bundle.window.getComputedStyle = (node) => options.getComputedStyle(node, menu.menu);
   }
+  options.prepareReact?.(bundle.react);
   const host = createFakeHost(options.host ?? {});
   bundle.plugin.apply(host.ctx);
   const entry = host.registered[0];
@@ -1529,6 +1530,47 @@ section("12e. 手机竖屏：名字区不能再把官方菜单顶宽");
   const content = viewport.children[0];
   eq(content.style.width, "720px", "[12e] 20 模型交错名字区宽度 = 20 × 36（由视口横向滚动）");
   eq(content.getAttribute("data-scroll-rail") ?? null, null, "[12e] 已没有「单层横向滚动」标记");
+  ctx.react.unmount();
+}
+
+section("12e+. 首开和切换时定位当前项，不干扰手动浏览");
+{
+  const groups = Array.from({ length: 20 }, (_, i) => ({
+    id: `p${i}`, name: `Provider ${i}`,
+    models: Array.from({ length: 20 }, (_, j) => ({ id: `m${i}-${j}`, name: `Model ${j}` })),
+  }));
+  const snapshot = { current: { provider: "p19", model: "m19-19" }, groups, status: "ready", failures: [], pending: null, error: null };
+  // React 桩会重建节点，按滚动容器保存位置。轨道距容器上缘 2px。
+  let top = 0, left = 0;
+  const ctx = await setup({ host: { snapshot }, prepareReact(react) {
+    const create = react.createElement.bind(react);
+    react.createElement = (type, props, ...children) => {
+      const part = props?.["data-ces-part"];
+      if (!["provider-viewport", "model-viewport", "provider-track"].includes(part)) return create(type, props, ...children);
+      return create(type, { ...props, ref(node) {
+        if (props.ref) props.ref.current = node;
+        if (part === "provider-track") node.offsetTop = 2;
+        if (part === "provider-viewport") {
+          Object.assign(node, { clientHeight: 136, scrollHeight: 444 });
+          Object.defineProperty(node, "scrollTop", { get: () => top, set: v => { top = v; } });
+        }
+        if (part === "model-viewport") {
+          Object.assign(node, { clientWidth: 300, scrollWidth: 800 });
+          Object.defineProperty(node, "scrollLeft", { get: () => left, set: v => { left = v; } });
+        }
+      } }, ...children);
+    };
+  }});
+  ok(top >= 306 && top <= 308, "首开可见最后一行，包含顶部内边距");
+  ok(left > 0, "首开可见末尾模型");
+  top = left = 0;
+  ctx.host.store.set({ ...snapshot });
+  await settle();
+  eq(top + left, 0, "同一选项刷新不抢回手动滚动位置");
+  ctx.host.store.set({ ...snapshot, current: { provider: "p12", model: "m12-19" } });
+  await settle();
+  ok(top >= 152 && top <= 266, "宿主切换后可见中间供应商");
+  ok(left > 0, "不同供应商同序号模型仍重新定位");
   ctx.react.unmount();
 }
 
