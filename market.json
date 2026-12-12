@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "title": {
+    "zh": "星轨 · 推理滑轨 Plus",
+    "en": "Starrail · Reasoning slider Plus"
+  },
+  "plugins": [
+    {
+      "name": "dsh-codex-effort-slider-plus",
+      "title": {
+        "zh": "星轨 · 推理滑轨 Plus",
+        "en": "Starrail · Reasoning slider Plus"
+      },
+      "description": {
+        "zh": "在模型菜单中滚动、点击或拖动三条滑轨，切换供应商、模型和推理等级。按供应商和模型在当前浏览器记忆推理等级。",
+        "en": "Scroll, click or drag the three rails in the model menu to switch providers, models and reasoning levels. Effort preferences are stored per provider and model in this browser."
+      },
+      "author": "X1039538408",
+      "homepage": "https://github.com/X1039538408/dsh-codex-effort-slider",
+      "repository": {
+        "url": "https://github.com/X1039538408/dsh-codex-effort-slider"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "reasoning-effort",
+          "slider",
+          "ui"
+        ]
+      },
+      "icon": "https://raw.githubusercontent.com/X1039538408/dsh-codex-effort-slider/318163f589241b9881a217da089d54f48fb432fe/icon.svg",
+      "versions": [
+        {
+          "version": "1.16.0",
+          "publishTimestamp": 1797102347,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/X1039538408/dsh-codex-effort-slider.git",
+            "commit": "318163f589241b9881a217da089d54f48fb432fe"
+          }
+        }
+      ]
+    }
+  ]
+}
