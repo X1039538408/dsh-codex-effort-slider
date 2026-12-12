@@ -2692,7 +2692,8 @@ const waitForProviderWheel = async () => {
 };
 function wheel(node, deltaY, init = {}) {
   let prevented = false, stopped = false;
-  node.dispatch("wheel", { deltaX: 0, deltaY, deltaMode: 0, cancelable: true,
+  // FakeNode.dispatch does not bubble; follow the real wheel path to the menu row.
+  for (let el = node; el && !stopped; el = el.parentNode) el.dispatch("wheel", { target: node, deltaX: 0, deltaY, deltaMode: 0, cancelable: true,
     preventDefault() { prevented = true; }, stopPropagation() { stopped = true; }, ...init });
   return prevented && stopped;
 }
@@ -2700,12 +2701,14 @@ function wheel(node, deltaY, init = {}) {
   const ctx = await setup({ host: { snapshot: __namedSnapshot() } });
   const { host, react } = ctx;
   const hits = __namedNodes(ctx);
+  ok(!wheel(ctx.menu.modelRow, 120, { shiftKey: true }), "[53] shift on model row stays native");
+  ok(!wheel(ctx.menu.effortRow, 120, { ctrlKey: true }), "[53] effort row preserves zoom");
   ok(!wheel(hits.providerLabels[0], 40), "[53] provider label keeps native wheel");
   ok(!wheel(hits.providerTrack, 40, { ctrlKey: true }), "[53] modifier passes through");
   ok(!wheel(hits.modelTrack, 40, { deltaX: 50 }), "[53] horizontal-dominant wheel passes through");
   ok(wheel(hits.modelTrack, 19), "[53] valid partial wheel stays on rail");
   eq(host.selects.length, 0, "[53] pixels below threshold do not select");
-  ok(wheel(hits.modelTrack, 21), "[53] wheel accumulated to one step");
+  ok(wheel(ctx.menu.modelRow, 1), "[53] wheel accumulated to one step");
   await settle();
   eq(host.selects.length, 1, "[53] model wheel issues one select");
   ok(wheel(__namedNodes(ctx).modelTrack, -1, { deltaMode: 1 }), "[53] line up steps back");
@@ -2725,8 +2728,7 @@ function wheel(node, deltaY, init = {}) {
 {
   const ctx = await setup();
   const { host, react } = ctx;
-  const node = track(react);
-  ok(wheel(node, 1, { deltaMode: 1 }), "[53] effort rail uses native wheel");
+  ok(wheel(ctx.menu.effortRow, 20), "[53] light effort wheel works across row");
   await settle();
   eq(host.selects[0]?.reasoningEffort, "max", "[53] effort down advances by one");
   ok(!wheel(track(react), 40), "[53] boundary releases wheel");
@@ -2745,6 +2747,10 @@ for (const kind of ["provider", "model", "effort"]) {
     const hit = () => kind === "effort" ? track(ctx.react) : __namedNodes(ctx)[kind + "Track"];
     const mode = { deltaMode: 1 };
     const first = wheel(hit(), 1, mode);
+    if (kind === "model") {
+      await settle();
+      eq(hit().getAttribute("aria-valuenow"), "1", "[53] model preview before host resolves");
+    }
     if (kind === "provider") await waitForProviderWheel();
     ok(first && wheel(hit(), -1, mode), `[53] ${kind}/${outcome}: reverse latest preview`);
     if (kind === "provider") await waitForProviderWheel();
