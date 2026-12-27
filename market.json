@@ -30,15 +30,15 @@
           "ui"
         ]
       },
-      "icon": "https://raw.githubusercontent.com/X1039538408/dsh-codex-effort-slider/318163f589241b9881a217da089d54f48fb432fe/icon.svg",
+      "icon": "https://raw.githubusercontent.com/X1039538408/dsh-codex-effort-slider/56b8cd27b7c3ef2400376ec67bc4cba509741ca5/icon.svg",
       "versions": [
         {
-          "version": "1.16.0",
-          "publishTimestamp": 1797102347,
+          "version": "1.16.1",
+          "publishTimestamp": 1798390013,
           "source": {
             "type": "git",
             "url": "https://github.com/X1039538408/dsh-codex-effort-slider.git",
-            "commit": "318163f589241b9881a217da089d54f48fb432fe"
+            "commit": "56b8cd27b7c3ef2400376ec67bc4cba509741ca5"
           }
         }
       ]
