@@ -13,6 +13,6 @@ const index = {format:1, title:localize('title'), plugins:[{
   name:pkg.name, title:localize('title'), description:localize('description'),
   author:pkg.author, homepage:url, repository:{url}, metadata:{keywords:pkg.keywords},
   icon:`https://raw.githubusercontent.com/X1039538408/dsh-codex-effort-slider/${commit}/icon.svg`,
-  versions:[{version:pkg.version, publishTimestamp:Number(git('show','-s','--format=%ct','HEAD')),source:{type:'git',url:url+'.git',commit}}]
+  versions:[{version:pkg.version, publishTimestamp:Number(git('show','-s','--format=%ct','HEAD')), engines:{dsh:pkg.engines.dsh}, source:{type:'git',url:url+'.git',commit}}]
 }]};
 writeFileSync('market.json',JSON.stringify(index,null,2)+'\n');

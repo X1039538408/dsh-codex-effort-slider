@@ -4,6 +4,7 @@ const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8'
 const pkg = JSON.parse(read('package.json'));
 assert.equal(pkg.name, 'dsh-codex-effort-slider-plus');
 assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+assert.equal(pkg.engines.dsh, '>=0.2.2-rc.5 <0.5.0-0');
 if (process.env.RELEASE_TAG) assert.equal(process.env.RELEASE_TAG, 'v' + pkg.version);
 assert.equal(pkg.exports['./icon'], './icon.svg');
 assert.equal(pkg.exports['./locale/*.json'], './locale/*.json');
@@ -24,7 +25,7 @@ for (const [version, expected] of [['999999.0.0','发现'],[pkg.version.replace(
   let calls = 0;
   const check = makeCheck(pkg.name, async (url, options) => {
     calls++;
-    assert.equal(url, 'https://raw.githubusercontent.com/X1039538408/dsh-codex-effort-slider/main/market.json');
+    assert.equal(url, 'https://raw.githubusercontent.com/X1039538408/dsh-plugins/main/market.json');
     assert.equal(options.credentials, 'omit');
     if (version === 'offline') throw Error();
     return {ok:true, json:async()=>({format:1,plugins:[{name:pkg.name,versions:[{version}]}]})};

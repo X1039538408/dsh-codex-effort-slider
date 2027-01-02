@@ -2591,16 +2591,19 @@ section("22. 松手手感：两种模式都是动过去而不是瞬跳");
   }
 }
 
-section("48. 目录就绪：插件必须声明 remote / remote.session（参考实现事故 #2）");
+section("48. 目录就绪：声明自身使用的根服务，不依赖已废弃的 remote.session 点号键");
 {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   const m = src.match(/var inject = \[([^\]]*)\]/);
   ok(!!m, "[48] 找到 inject 声明");
   const list = m ? m[1] : "";
-  for (const svc of ["slots", "sessions", "modelDirectories", "remote", "remote.session"]) {
+  for (const svc of ["slots", "sessions", "modelDirectories"]) {
     ok(list.includes(`"${svc}"`), `[48] inject 声明了 ${svc}`);
   }
+  // 官方 ModelDirectoryResolver 自己声明 remote:* 并把 selectModel 闭包绑定到它自己的 ctx；
+  // 调用方注入 "remote.session" 依赖 Cordis P19 点号转冒号兼容层，后续破坏性版本会移除。
+  ok(!/"remote[.:]/.test(list), "[48] inject 不包含多余或点号形式的 remote 子服务键");
   ok(/release-abort/.test(src), "[48] 档位列表为空时 endDrag 会中止落点（release-abort 守卫）");
   ok(/!\(levelCountNow > 0\)/.test(src), "[48] 有 levelCountNow > 0 的前置判断（endDrag 读 ref 值）");
 }
