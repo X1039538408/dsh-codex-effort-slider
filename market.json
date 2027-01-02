@@ -30,15 +30,18 @@
           "ui"
         ]
       },
-      "icon": "https://raw.githubusercontent.com/X1039538408/dsh-codex-effort-slider/56b8cd27b7c3ef2400376ec67bc4cba509741ca5/icon.svg",
+      "icon": "https://raw.githubusercontent.com/X1039538408/dsh-codex-effort-slider/f6e9d37f39b9fe484edec2441d0c12803401f0ec/icon.svg",
       "versions": [
         {
-          "version": "1.16.1",
-          "publishTimestamp": 1798390013,
+          "version": "1.16.2",
+          "publishTimestamp": 1798873626,
+          "engines": {
+            "dsh": ">=0.2.2-rc.5 <0.5.0-0"
+          },
           "source": {
             "type": "git",
             "url": "https://github.com/X1039538408/dsh-codex-effort-slider.git",
-            "commit": "56b8cd27b7c3ef2400376ec67bc4cba509741ca5"
+            "commit": "f6e9d37f39b9fe484edec2441d0c12803401f0ec"
           }
         }
       ]
